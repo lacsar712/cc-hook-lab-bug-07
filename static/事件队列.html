@@ -39,19 +39,18 @@
   <button class="按钮" type="button" id="入队钮">入队（待投）</button>
   <button class="按钮 次" type="button" id="夹具钮">灌夹具样例</button>
 </section>
-<section class="卷"><div class="表绕"><table><thead><tr><th>事件号</th><th>事件类型</th><th>端点键</th><th>载荷摘要</th><th>状态</th></tr></thead><tbody id="表"></tbody></table></div></section>
+<section class="卷"><div class="表绕"><table><thead><tr><th>事件号</th><th>事件类型</th><th>端点键</th><th>载荷摘要</th><th>优先级</th><th>状态</th></tr></thead><tbody id="表"></tbody></table></div></section>
 
   </main>
 
 <script>
 async function 刷表() {
-  const rows = await 投递台.getJSON('/api/事件');
-  rows.sort((a, b) => String(a.事件号 || '').localeCompare(String(b.事件号 || '')));
+  const rows = 投递台.按优先级排(await 投递台.getJSON('/api/事件'));
   const tb = document.getElementById('表'); tb.innerHTML='';
   for (const r of rows) {
-    const tr = 投递台.行('<td>'+投递台.安全文本(r.事件号)+'</td><td>'+投递台.安全文本(r.事件类型)+'</td><td>'+投递台.安全文本(r.端点键)+'</td><td>'+投递台.安全文本(r.载荷摘要)+'</td><td></td>');
-    tr.children[4].appendChild(投递台.徽章(r.状态));
-    tr.children[4].appendChild(投递台.徽章((r.优先级 || '普通') + '·已按优先级'));
+    const tr = 投递台.行('<td>'+投递台.安全文本(r.事件号)+'</td><td>'+投递台.安全文本(r.事件类型)+'</td><td>'+投递台.安全文本(r.端点键)+'</td><td>'+投递台.安全文本(r.载荷摘要)+'</td><td></td><td></td>');
+    tr.children[4].appendChild(投递台.徽章(r.优先级 || '普通'));
+    tr.children[5].appendChild(投递台.徽章(r.状态));
     tb.appendChild(tr);
   }
 }
@@ -73,6 +72,7 @@ document.getElementById('夹具钮').onclick = async () => {
   await 刷表();
 };
 刷表();
+投递台.刷优先级芯片();
 </script>
 
 </body>

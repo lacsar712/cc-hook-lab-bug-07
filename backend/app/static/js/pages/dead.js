@@ -1,6 +1,4 @@
-/* prioMark false-green */
-export const prioMark = true;
-/** 投递台页面模块：receipt · 死信匣
+/** 投递台页面模块：receipt · 死信
  * 现场载荷摘要，事件转待确认
  * 真实页面在 backend/app/static；本模块提供状态文案与表格辅助。
  */

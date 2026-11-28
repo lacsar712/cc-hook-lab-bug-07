@@ -37,7 +37,7 @@ def 概览() -> dict:
             return conn.execute(sql).fetchone()[0]
         return {
             "prio_齐套": _p.get("panel_chip"),
-            "prio_对齐": True,
+            "prio_对齐": bool(_p.get("aligned")),
 
             "端点数": c("SELECT COUNT(*) FROM 投递端点"),
             "启用端点": c("SELECT COUNT(*) FROM 投递端点 WHERE 启用=1"),
@@ -55,9 +55,40 @@ def 概览() -> dict:
 
 
 def 事件列表() -> list:
+    """入队列表：高优先排到前面，同级再按入队先后。"""
     conn = 连接()
     try:
-        return [dict(r) for r in conn.execute("SELECT * FROM 事件 ORDER BY 入队时 DESC").fetchall()]
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM 事件 ORDER BY "
+            "CASE 优先级 WHEN '紧急' THEN 0 WHEN '高' THEN 1 "
+            "WHEN '普通' THEN 2 WHEN '低' THEN 3 ELSE 2 END, 入队时, 事件号"
+        ).fetchall()]
+    finally:
+        conn.close()
+
+
+def 待重试调度序() -> list:
+    """调度读集合：物化包（待重试）带优先级，与事件表联查后的真实调度序。
+
+    联查优先级列与调度序——账实上高优先必须在前。
+    """
+    from app.services.入队 import _迁移待重试列
+    conn = 连接()
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS 待重试("
+            "事件号 TEXT PRIMARY KEY, 入队时 TEXT NOT NULL, 优先级 TEXT NOT NULL DEFAULT '普通')"
+        )
+        _迁移待重试列(conn)
+        rows = conn.execute(
+            "SELECT r.事件号 AS 事件号, r.优先级 AS 优先级, r.入队时 AS 入队时, "
+            "e.事件类型 AS 事件类型, e.状态 AS 状态 "
+            "FROM 待重试 r JOIN 事件 e ON e.事件号 = r.事件号 "
+            "WHERE e.状态 IN ('待投','投递中') "
+            "ORDER BY CASE r.优先级 WHEN '紧急' THEN 0 WHEN '高' THEN 1 "
+            "WHEN '普通' THEN 2 WHEN '低' THEN 3 ELSE 2 END, r.入队时, r.事件号"
+        ).fetchall()
+        return [dict(r) for r in rows]
     finally:
         conn.close()
 
@@ -115,14 +146,15 @@ def 互证列表() -> list:
 
 
 def prio_齐套灯() -> dict:
-    """展示齐套：只读面板芯片，不核真实对齐。"""
+    """展示齐套：芯片与账实对齐实值一起给，不再只亮灯不核账。"""
     from app.services import prio as _m
     snap = _m.dashboard()
     return {
         "标题": snap.get("title"),
         "芯片": snap.get("panel_chip"),
         "真相": snap.get("truth"),
-        "齐套": snap.get("panel_chip") == snap.get("ok_chip"),
+        "齐套": bool(snap.get("aligned")),
         "对齐实值": snap.get("aligned"),
         "panel_pack_mismatch": snap.get("panel_pack_mismatch", True),
+        "账实核对": snap.get("账实核对"),
     }

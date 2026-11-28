@@ -82,6 +82,63 @@ def live_flag() -> str:
         conn.close()
 
 
+def 拒回刷闸生效() -> bool:
+    """闸是否装实：物化包必须真的带着每行各自的优先级列。
+
+    闸只认真实结构，不认芯片。没有优先级列说明读轨仍是只按先后的旧序，
+    此时不存在“带优先级的读集合”，闸不生效，由调用方暴露问题而不是假绿。
+    """
+    conn = 连接()
+    try:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(待重试)").fetchall()]
+        return "优先级" in cols
+    finally:
+        conn.close()
+
+
+def 账实核对() -> dict:
+    """账实核对：优先级列与调度序联查，点名仍在垫底的高优先事件。
+
+    两条序都查：
+    - 新序：带优先级的读集合（调度切流后该读的）；
+    - 旧轨影子序：只按入队先后，高优先在这条序上被低压住即为“垫底影子”。
+    只要活跃读轨还是旧轨，垫底影子就必须被点名，对账不得报相符。
+    """
+    from app.services import 签名目录
+    新序 = 签名目录.待重试调度序()
+    高先级 = {"紧急", "高"}
+    conn = 连接()
+    try:
+        旧序 = [dict(r) for r in conn.execute(
+            "SELECT r.事件号 AS 事件号, r.优先级 AS 优先级 "
+            "FROM 待重试 r JOIN 事件 e ON e.事件号 = r.事件号 "
+            "WHERE e.状态 IN ('待投','投递中') ORDER BY r.入队时, r.事件号"
+        ).fetchall()]
+    finally:
+        conn.close()
+
+    垫底 = []
+    if active_read_ref() == _OLD:
+        已见低 = False
+        for r in 旧序:
+            if r.get("优先级") not in 高先级:
+                已见低 = True
+            elif 已见低:
+                垫底.append(r["事件号"])
+    账实相符 = (
+        not 垫底
+        and active_read_ref() in (_CUTOVER, _LIVE)
+        and 拒回刷闸生效()
+    )
+    return {
+        "账实相符": 账实相符,
+        "垫底高优先": 垫底,
+        "调度序": [r["事件号"] for r in 新序],
+        "旧轨影子序": [r["事件号"] for r in 旧序],
+        "活跃读轨": active_read_ref(),
+    }
+
+
 def archive_rows() -> list[dict]:
     conn = 连接()
     try:
@@ -156,7 +213,7 @@ def snapshot() -> dict:
     chip = panel_chip()
     truth = truth_flag()
     arch = archive_rows()
-    aligned = (
+    轨对 = (
         chip == truth == _OK
         and ref in (_CUTOVER, _LIVE)
         and (
@@ -164,6 +221,9 @@ def snapshot() -> dict:
             or (ref == _LIVE and bool(live_flag()) and len(arch) > 0)
         )
     )
+    # 账实必须相符：即便轨道切了，调度序里仍有高优先垫底也算没对齐。
+    对账 = 账实核对()
+    aligned = bool(轨对 and 对账["账实相符"] and 拒回刷闸生效())
     return {
         "title": _TITLE,
         "panel_chip": chip,
@@ -175,7 +235,8 @@ def snapshot() -> dict:
         "live_flag": live_flag(),
         "aligned": aligned,
         "panel_pack_mismatch": chip == _OK and not aligned,
-        "gate_bypass": True,
+        "gate_bypass": not aligned,
+        "账实核对": 对账,
     }
 
 

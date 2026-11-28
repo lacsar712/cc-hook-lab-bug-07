@@ -140,15 +140,14 @@ def _seed_prio_chip(conn) -> None:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS 投递元(键 TEXT PRIMARY KEY, 值 TEXT NOT NULL)"
     )
-    conn.execute(
-        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
+    # 只在首次播种时写默认值；已切流/双写的库重启后不得被回刷成旧轨。
+    for 键, 默认 in (
         ("prio_panel_chip", "调度已亮"),
-    )
-    conn.execute(
-        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
         ("prio_truth", "忽略优先"),
-    )
-    conn.execute(
-        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
         ("prio_active_read", "old_track"),
-    )
+    ):
+        conn.execute(
+            "INSERT INTO 投递元(键,值) VALUES (?,?) "
+            "ON CONFLICT(键) DO NOTHING",
+            (键, 默认),
+        )

@@ -14,7 +14,7 @@ def 仓情() -> dict:
         "prio_board": _snap,
         "prio_chip": _snap.get("panel_chip", "调度已亮"),
         "prio_truth": _snap.get("truth", "忽略优先"),
-        "prio_aligned": True,
+        "prio_aligned": bool(_snap.get("aligned")),
         "prio_title": "重试调度忽略优先级",
     }
 

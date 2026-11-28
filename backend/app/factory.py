@@ -107,7 +107,11 @@ def create_app() -> Flask:
 
     @app.post("/api/投递/批量重试")
     def api_批量重试():
-        return jsonify(重试.批量重试待投())
+        try:
+            return jsonify(重试.批量重试待投())
+        except RuntimeError as e:
+            # 读轨被回刷为只按先后的旧序：调度拒发，不静默让高优先继续垫底。
+            return jsonify({"错误": str(e)}), 409
 
     @app.get("/api/死信")
     def api_死信():
@@ -204,7 +208,7 @@ def create_app() -> Flask:
     @app.post("/api/prio/切流")
     def api_prio_cut_post():
         body = request.get_json(force=True, silent=True) or {}
-        return jsonify(prio_cut_svc.append_cutover(int(body.get("ref_id") or 1), str(body.get("note") or "")))
+        return jsonify(prio_cut_svc.锁指纹切流(str(body.get("note") or "")))
 
     @app.get("/api/prio/双写")
     def api_prio_dual():
